@@ -30,4 +30,5 @@ notebooks/.ipynb_checkpoints/
 
 # Local docs exports
 *.pdf
+!entrega_professor/docs/*.pdf
 ~$*
