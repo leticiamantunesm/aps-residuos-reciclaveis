@@ -30,7 +30,7 @@ def run_pipeline(
     *,
     max_side: int = 640,
     denoise_method: str = "gaussian",
-    threshold_method: str = "otsu",
+    threshold_method: str = "bg_distance",
     morph_ksize: int = 5,
     morph_iterations: int = 1,
 ) -> PipelineResult:
@@ -55,7 +55,9 @@ def run_pipeline(
         feature_values = None
         prediction = None
         if contour is not None:
-            feats = features.extract_features(contour)
+            feats = features.extract_features(
+                contour, image_bgr=filtered, mask=refined
+            )
             feature_values = feats.to_dict()
             pred = classifier.classify_rules(feats)
             prediction = {

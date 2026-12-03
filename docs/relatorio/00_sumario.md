@@ -41,6 +41,7 @@
   2.5.1 Conversão para escala de cinza  
   2.5.2 Limiarização de Otsu  
   2.5.3 Limiarização adaptativa  
+  2.5.4 Segmentação por distância ao fundo (`bg_distance`)  
 2.6 Operações morfológicas  
 2.7 Extração de características e classificação  
 2.8 Proposta teórica de modelo de Visão Computacional  
@@ -78,5 +79,5 @@
 | Fase | Conteúdo | Status |
 |------|----------|--------|
 | Intermediária I (pré-P1) | Cap. 1 + filtragem nos Caps. 2 e 3 | Caps. 1–3 ok; passar para DOCX ABNT |
-| Intermediária II (pré-P2) | Plano final + protótipo | Caps. 1–5 + sistema ok (acc. sintética 88,9%); falta fotos reais e DOCX/apresentação |
+| Intermediária II (pré-P2) | Plano final + protótipo | Caps. 1–5 + DOCX; pipeline com `bg_distance`+HSV (acc. sintética 97,2%; 3 fotos reais OK) |
 | Apresentação (10–15 min) | Problema, demo Streamlit, resultados | A preparar |

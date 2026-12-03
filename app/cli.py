@@ -26,7 +26,11 @@ def main() -> int:
         help="Caminho do mosaico de saída",
     )
     parser.add_argument("--denoise", default="gaussian", choices=["gaussian", "median"])
-    parser.add_argument("--threshold", default="otsu", choices=["otsu", "adaptive"])
+    parser.add_argument(
+        "--threshold",
+        default="bg_distance",
+        choices=["bg_distance", "otsu", "adaptive"],
+    )
     args = parser.parse_args()
 
     try:

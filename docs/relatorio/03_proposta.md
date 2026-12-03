@@ -91,30 +91,31 @@ I \xrightarrow{\mathcal{A}} I_r \xrightarrow{\mathcal{F}} I_f \xrightarrow{\text
 1. **Aquisição (\(\mathcal{A}\)):** carga da imagem e redimensionamento com maior lado \(N_{\max}=640\) px, preservando aspecto.  
 2. **Filtragem (\(\mathcal{F}\)):** Gaussiano (default) ou mediana (seção 3.1.1).  
 3. **Escala de cinza:** conversão BGR→cinza para histograma unidimensional.  
-4. **Limiarização:** Otsu (default) ou adaptativa.  
-5. **Morfologia:** abertura seguida de fechamento com elemento estruturante elíptico.  
+4. **Limiarização:** `bg_distance` (default), Otsu ou adaptativa.  
+5. **Morfologia:** abertura + fechamento reforçado + preenchimento de buracos.  
 6. **Contorno principal:** maior componente com área \(\ge A_{\min}\).
 
 #### b) Escolha do método de limiar
 
 | Método | Quando usar (proposta) | Parâmetros iniciais |
 |--------|------------------------|---------------------|
-| **Otsu** (default) | Fundo homogêneo, contraste global objeto/fundo | \(T^{*}\) automático |
-| **Adaptativa** | Sombra lateral, gradiente de iluminação, bancada irregular | bloco \(b=35\) (ímpar), \(C=5\) |
+| **`bg_distance` (default)** | Fundo claro homogêneo; latas com reflexo; fotos reais de produto | Otsu sobre mapa de distância à cor média da borda |
+| **Otsu** | Contraste global forte objeto/fundo sem *highlights* no mesmo nível do fundo | \(T^{*}\) automático no cinza |
+| **Adaptativa** | Sombra lateral / iluminação irregular | bloco \(b=35\) (ímpar), \(C=5\) |
 
-**Lógica:** Otsu maximiza interpretabilidade e atende ao cenário didático “objeto único + fundo limpo”. A adaptativa fica disponível na Streamlit para demonstrar robustez quando a hipótese de bimodalidade global falha. Em ambos os casos, pode ser necessário **inverter** a máscara se o objeto for mais claro que o fundo (tratado empiricamente nos testes; o código pode expor *toggle* de inversão se os experimentos exigirem).
+**Lógica:** `bg_distance` foi adotado como default após testes com fotos reais de lata metálica, nas quais Otsu no cinza “furava” a máscara nos reflexos e induzia classificação errônea como PET. Otsu e a adaptativa permanecem na Streamlit para comparação didática. A polaridade da máscara é corrigida automaticamente (`ensure_object_white`).
 
-**Critério de aceite qualitativo da segmentação:** a máscara \(M\) deve cobrir a maior parte do resíduo sem incorporar grandes regiões de fundo; idealmente um ou poucos componentes conexos antes da morfologia.
+**Critério de aceite qualitativo da segmentação:** a máscara \(M'\) deve cobrir o resíduo de forma conectada, com *solidity* elevada; buracos de reflexo devem ser preenchidos.
 
 #### c) Operações morfológicas propostas
 
-Adota-se a sequência
+Adota-se
 
 \[
-M' = (M \circ E) \bullet E,
+M' = \mathrm{fill}\big((M \circ E) \bullet E\big),
 \]
 
-com \(E\) elipse discreta de tamanho \(5\times 5\) e **1 iteração** (valores iniciais). A abertura remove fuligem binária no fundo; o fechamento reduz buracos internos causados por rótulos, reflexos escuros ou transparência do PET.
+com \(E\) elipse \(5\times 5\) (fechamento com iterações reforçadas). A abertura remove fuligem no fundo; o fechamento e o *fill* regeneram o interior do objeto.
 
 | Situação observada em \(M\) | Ajuste sugerido |
 |----------------------------|-----------------|
@@ -146,48 +147,33 @@ A modelagem distingue **o que o protótipo implementa agora** (decisão interpre
 
 #### a) Representação
 
-Dado \(\Gamma^{*}\), define-se o vetor de características
+Dado \(\Gamma^{*}\) e a máscara \(M'\), define-se
 
 \[
-\mathbf{x} = \big(A,\, P,\, \kappa,\, \alpha,\, e,\, s\big),
+\mathbf{x} = \big(A,\, P,\, \kappa,\, \alpha,\, e,\, s,\, \bar{H},\, \bar{S},\, \bar{V}\big),
 \]
 
-em que \(\kappa = 4\pi A / P^{2}\) (circularidade), \(\alpha = w/h\) (*aspect ratio*), \(e = A/(w\cdot h)\) (*extent*) e \(s = A/A_{\text{convex}}\) (*solidity*).
+em que \(\kappa\) é a circularidade, \(\alpha=w/h\), \(e\) o *extent*, \(s\) a *solidity* e \((\bar{H},\bar{S},\bar{V})\) as médias HSV na região do objeto.
 
-Essa representação é deliberadamente **geométrica**: depende da qualidade da máscara, o que reforça a importância das etapas de PDI e torna o erro de classificação diagnosticável (falhou a silhueta ou a regra?).
+#### b) Funções de pontuação (versão implementada)
 
-#### b) Funções de pontuação (heurística inicial)
+Define-se \(\varepsilon=\max(\alpha,1/\alpha)\). Os escores combinam:
 
-Define-se a elongação \(\varepsilon = \max(\alpha, 1/\alpha)\) (com \(\alpha>0\)), invariante à orientação largura/altura. Para o protótipo, propõem-se escores em \([0,1]\) (valores de corte calibráveis no Cap. 4):
+- **metalicidade** (baixa \(\bar{S}\)) → favorece **Lata**;  
+- **esverdeamento** (matiz próxima ao verde + saturação) e elongação → favorecem **PET**;  
+- **tom marrom/âmbar** + forma menos circular → favorecem **Papelão**;  
+- *solidity*/circularidade entram como qualidade de máscara e compacidade.
 
-\[
-s_{\text{Lata}}(\mathbf{x}) = \mathrm{clip}\!\left(\frac{\kappa-0{,}75}{0{,}25}\right),\quad
-s_{\text{PET}}(\mathbf{x}) = \mathrm{clip}\!\left(\frac{\varepsilon-1{,}35}{0{,}90}\right),\quad
-s_{\text{Papelão}}(\mathbf{x}) = \mathrm{clip}\!\left(\frac{0{,}78-\kappa}{0{,}25}\right)\cdot \max(e,0{,}5),
-\]
-
-com \(\mathrm{clip}\) restringindo ao intervalo unitário. A decisão é
-
-\[
-\hat{c} = \arg\max_{c} s_c(\mathbf{x}),
-\]
-
-e a “confiança” exibida na GUI é \(s_{\hat{c}}(\mathbf{x})\), acompanhada de *rationale* textual com \(\kappa\), \(\alpha\), \(\varepsilon\) e \(e\).
-
-**Justificativa lógica das regras:**
-
-- latas tendem a silhuetas mais compactas/circulares → privilegiar \(\kappa\) alto;  
-- garrafas PET, em vista lateral típica, alongam-se → privilegiar \(\varepsilon\);  
-- papelão aproxima retângulos de circularidade menor → privilegiar baixa \(\kappa\) ponderada por \(e\).
+A decisão permanece \(\hat{c}=\arg\max_c s_c(\mathbf{x})\), com *rationale* exibida na GUI (valores de \(\kappa\), \(\varepsilon\), \(s\), \(H\), \(S\), \(V\) e escores).
 
 #### c) Limitações conscientes do protótipo
 
-1. Dependência forte da pose (garrafa vista de cima pode parecer lata).  
-2. Ausência de cor/textura (PET âmbar vs. transparente; papelão impresso).  
-3. Escores não calibrados como probabilidades.  
-4. Necessidade de ajuste fino com o *dataset* real no Cap. 4 (possivelmente limiares adicionais ou pesos).
+1. Dependência da pose e do fundo aproximadamente homogêneo.  
+2. PET transparente incolor ou latas rotuladas coloridas podem reduzir o sinal de cor.  
+3. Escores não são probabilidades calibradas.  
+4. Conjunto real ainda pequeno (amostra de validação); expansão recomendada.
 
-Mesmo com essas limitações, o modelo atende ao objetivo acadêmico: **decisão explicável** sobre dados preparados por PDI, pronta para ser substituída por um indutor supervisionado sem reescrever o *frontend* de aquisição/segmentação.
+O modelo atende ao objetivo acadêmico: **decisão explicável** sobre dados preparados por PDI, substituível por indutor supervisionado sem reescrever a aquisição/segmentação.
 
 #### d) Protocolo de avaliação previsto
 
@@ -231,4 +217,4 @@ Utilizar \(M'\) para recortar o objeto (ou zerar o fundo) e treinar uma rede con
 
 ## 3.3 Síntese da proposta
 
-O projeto entrega um sistema capaz de: (i) preparar imagens de resíduos recicláveis por um *pipeline* clássico de PDI; (ii) segmentar o objeto de interesse; (iii) extrair descritores de forma; e (iv) classificar, de modo interpretável, entre PET, lata e papelão — com interface Streamlit para demonstração. A filtragem (Gaussiano/mediana), a limiarização (Otsu/adaptativa) e a morfologia (abertura+fechamento) formam a espinha dorsal metodológica; a inteligência do protótipo privilegia transparência, e a inteligência futura privilegia aprendizado supervisionado sobre os dados já preparados.
+O projeto entrega um sistema capaz de: (i) preparar imagens de resíduos recicláveis por um *pipeline* clássico de PDI; (ii) segmentar o objeto (`bg_distance`/Otsu/adaptativa); (iii) extrair descritores de forma e cor; e (iv) classificar, de modo interpretável, entre PET, lata e papelão — com interface Streamlit. Filtragem, segmentação robusta a reflexos, morfologia com *fill* e regras geometria+HSV formam a espinha dorsal; a evolução futura privilegia aprendizado supervisionado sobre esses dados.

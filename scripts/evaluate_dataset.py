@@ -43,7 +43,11 @@ def confusion_matrix(pairs: list[tuple[str, str]], labels: list[str]) -> dict[st
 def main() -> int:
     parser = argparse.ArgumentParser(description="Avalia dataset APS")
     parser.add_argument("--denoise", default="gaussian", choices=["gaussian", "median"])
-    parser.add_argument("--threshold", default="otsu", choices=["otsu", "adaptive"])
+    parser.add_argument(
+        "--threshold",
+        default="bg_distance",
+        choices=["bg_distance", "otsu", "adaptive"],
+    )
     parser.add_argument("--mosaic-per-class", type=int, default=2)
     args = parser.parse_args()
 

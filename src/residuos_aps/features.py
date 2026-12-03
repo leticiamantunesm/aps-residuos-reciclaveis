@@ -1,4 +1,4 @@
-"""Extração de características geométricas a partir de contornos."""
+"""Extração de características geométricas e de cor a partir da máscara."""
 
 from __future__ import annotations
 
@@ -19,6 +19,10 @@ class ContourFeatures:
     aspect_ratio: float
     extent: float
     solidity: float
+    # Cor média na região do objeto (HSV) — ajuda a separar lata metálica de PET
+    mean_h: float = 0.0
+    mean_s: float = 0.0
+    mean_v: float = 0.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -40,8 +44,12 @@ def find_main_contour(
     return main
 
 
-def extract_features(contour: np.ndarray) -> ContourFeatures:
-    """Calcula descritores geométricos clássicos do contorno."""
+def extract_features(
+    contour: np.ndarray,
+    image_bgr: np.ndarray | None = None,
+    mask: np.ndarray | None = None,
+) -> ContourFeatures:
+    """Calcula descritores geométricos e, se possível, médias HSV do objeto."""
     area = float(cv2.contourArea(contour))
     perimeter = float(cv2.arcLength(contour, True))
     circularity = 0.0 if perimeter == 0 else float(4.0 * np.pi * area / (perimeter**2))
@@ -55,6 +63,13 @@ def extract_features(contour: np.ndarray) -> ContourFeatures:
     hull_area = float(cv2.contourArea(hull))
     solidity = float(area / hull_area) if hull_area > 0 else 0.0
 
+    mean_h = mean_s = mean_v = 0.0
+    if image_bgr is not None and mask is not None and image_bgr.ndim == 3:
+        hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+        pixels = hsv[mask > 0]
+        if len(pixels) > 0:
+            mean_h, mean_s, mean_v = (float(v) for v in pixels.mean(axis=0))
+
     return ContourFeatures(
         area=area,
         perimeter=perimeter,
@@ -62,4 +77,7 @@ def extract_features(contour: np.ndarray) -> ContourFeatures:
         aspect_ratio=aspect_ratio,
         extent=extent,
         solidity=solidity,
+        mean_h=mean_h,
+        mean_s=mean_s,
+        mean_v=mean_v,
     )

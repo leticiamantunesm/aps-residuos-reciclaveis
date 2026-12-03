@@ -22,8 +22,8 @@ GAUSSIAN_KSIZE = (5, 5)
 GAUSSIAN_SIGMA = 1.2
 MEDIAN_KSIZE = 5
 
-# Segmentação: "otsu" | "adaptive"
-DEFAULT_THRESHOLD_METHOD = "otsu"
+# Segmentação: "otsu" | "adaptive" | "bg_distance" (melhor com fundo claro + reflexos)
+DEFAULT_THRESHOLD_METHOD = "bg_distance"
 ADAPTIVE_BLOCK_SIZE = 35  # ímpar
 ADAPTIVE_C = 5
 

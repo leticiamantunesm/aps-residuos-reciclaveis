@@ -34,7 +34,12 @@ st.caption(
 with st.sidebar:
     st.header("Parâmetros do pipeline")
     denoise_method = st.selectbox("Filtro", ["gaussian", "median"], index=0)
-    threshold_method = st.selectbox("Segmentação", ["otsu", "adaptive"], index=0)
+    threshold_method = st.selectbox(
+        "Segmentação",
+        ["bg_distance", "otsu", "adaptive"],
+        index=0,
+        help="bg_distance: melhor para fundo claro e latas com reflexo",
+    )
     max_side = st.slider("Maior lado (px)", 256, 1280, 640, 64)
     morph_ksize = st.select_slider("Kernel morfológico", options=[3, 5, 7, 9], value=5)
     morph_iterations = st.slider("Iterações morfológicas", 1, 5, 1)

@@ -400,12 +400,14 @@ def build_resumo(doc: Document) -> None:
         "lata de alumínio e papelão), com vistas à automação da coleta seletiva. "
         "O sistema implementa um pipeline modular de Processamento Digital de Imagens "
         "com aquisição e redimensionamento, filtragem (Gaussiano e mediana), "
-        "segmentação (Otsu e limiar adaptativo), operações morfológicas, extração de "
-        "características geométricas e classificação por regras interpretáveis, "
-        "exposto por interface Streamlit. Em dataset sintético de 36 imagens, a "
-        "configuração Gaussiano+Otsu obteve acurácia de 88,89%. O relatório fundamenta "
-        "teoricamente as escolhas metodológicas e propõe evolução para modelos "
-        "supervisionados de Visão Computacional.",
+        "segmentação (bg_distance, Otsu e limiar adaptativo), morfologia com "
+        "preenchimento de buracos, extração de características geométricas e de cor "
+        "(HSV) e classificação por regras interpretáveis, exposto por interface "
+        "Streamlit. Em dataset sintético de 36 imagens, a configuração Gaussiano + "
+        "bg_distance obteve acurácia de 97,22%; em amostra de três fotos reais "
+        "(PET, lata e papelão), todas foram classificadas corretamente. O relatório "
+        "fundamenta teoricamente as escolhas metodológicas e propõe evolução para "
+        "modelos supervisionados de Visão Computacional.",
     )
     p = doc.add_paragraph()
     style_paragraph(p, first_line=False)
@@ -464,9 +466,9 @@ def build_sumario(doc: Document) -> None:
 def build_lista_figuras(doc: Document) -> None:
     add_heading_custom(doc, "LISTA DE FIGURAS", 1)
     figs = [
-        "Figura 1 — Mosaico do pipeline para amostra sintética de PET",
-        "Figura 2 — Mosaico do pipeline para amostra sintética de lata",
-        "Figura 3 — Mosaico do pipeline para amostra sintética de papelão",
+        "Figura 1 — Pipeline em foto real de PET (bg_distance)",
+        "Figura 2 — Pipeline em foto real de lata (bg_distance)",
+        "Figura 3 — Pipeline em foto real de papelão (bg_distance)",
     ]
     for f in figs:
         p = doc.add_paragraph()
@@ -480,15 +482,15 @@ def insert_result_figures(doc: Document) -> None:
     add_body_paragraph(
         doc,
         "As figuras a seguir foram geradas automaticamente pelo pipeline "
-        "(configuração Gaussiano + Otsu) sobre o dataset sintético descrito na "
-        "metodologia. Cada mosaico apresenta as etapas: original, filtrada, escala "
-        "de cinza, binária, morfologia e contorno/classe.",
+        "(configuração Gaussiano + bg_distance) sobre fotos reais de validação. "
+        "Cada mosaico apresenta: original, filtrada, escala de cinza, binária, "
+        "morfologia e contorno/classe.",
         first_line=True,
     )
     mapping = [
-        (FIG / "PET_synth_pet_00.png", "Figura 1 — Pipeline em amostra sintética da classe PET."),
-        (FIG / "Lata_synth_lata_00.png", "Figura 2 — Pipeline em amostra sintética da classe lata."),
-        (FIG / "Papelao_synth_papelao_00.png", "Figura 3 — Pipeline em amostra sintética da classe papelão."),
+        (FIG / "fixed_PET.png", "Figura 1 — Pipeline em foto real da classe PET."),
+        (FIG / "fixed_Lata.png", "Figura 2 — Pipeline em foto real da classe lata."),
+        (FIG / "fixed_Papelao.png", "Figura 3 — Pipeline em foto real da classe papelão."),
     ]
     for path, cap in mapping:
         add_image(doc, path, cap)

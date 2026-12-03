@@ -125,7 +125,7 @@ e
 T^{*} = \arg\max_{T} \sigma_B^{2}(T).
 \]
 
-**Aplicação ao problema.** Em capturas semi-controladas (fundo claro homogêneo e objeto mais escuro, ou vice-versa), Otsu costuma produzir máscaras coerentes com baixo custo. É o método **default** do sistema por interpretabilidade e alinhamento didático. Limitações: iluminação não uniforme, sombras fortes e reflexos podem violar a bimodalidade, gerando \(T^{*}\) inadequado e máscaras “vazadas” ou excessivas.
+**Aplicação ao problema.** Em capturas semi-controladas (fundo claro homogêneo e objeto tonalmente distinto), Otsu costuma produzir máscaras coerentes com baixo custo e permanece disponível na interface por interpretabilidade didática. Limitações críticas: iluminação não uniforme, sombras e, sobretudo, **reflexos especulares em latas de alumínio** — pixels saturados de brilho aproximam-se do fundo branco, “furando” a máscara e gerando silhuetas alongadas que confundem o classificador geométrico. Por isso, no protótipo final, Otsu deixa de ser o único caminho e convive com o método `bg_distance` (seção 2.5.4).
 
 ### 2.5.3 Limiarização adaptativa
 
@@ -143,7 +143,19 @@ M(x,y) =
 \end{cases}
 \]
 
-**Aplicação ao problema.** Bancadas com sombra de um lado, ou latas com gradiente de brilho, beneficiam-se do limiar local. Em contrapartida, a adaptativa pode realçar textura de papelão e ruído residual, exigindo morfologia mais cuidadosa. No protótipo, \(b\) e \(C\) são parâmetros ajustáveis na interface (valores iniciais típicos: \(b=35\), \(C=5\)), permitindo comparação experimental com Otsu no Capítulo 4.
+**Aplicação ao problema.** Bancadas com sombra de um lado beneficiam-se do limiar local. Em contrapartida, a adaptativa pode realçar textura de papelão e ruído residual, exigindo morfologia mais cuidadosa. No protótipo, \(b\) e \(C\) são parâmetros ajustáveis na interface (valores iniciais típicos: \(b=35\), \(C=5\)).
+
+### 2.5.4 Segmentação por distância ao fundo (`bg_distance`)
+
+Para imagens com fundo aproximadamente homogêneo (caso típico da coleta didática e de fotos de produto), estima-se a cor média do fundo \(\mathbf{c}_{bg}\) a partir de faixas nas bordas da imagem. Define-se o mapa de distância
+
+\[
+D(x,y) = \lVert I(x,y) - \mathbf{c}_{bg} \rVert_{2},
+\]
+
+e aplica-se Otsu sobre \(D\). Assim, regiões cromaticamente distintas do fundo — inclusive o corpo **cinza** de uma lata — tornam-se objeto, enquanto reflexos quase brancos podem aparecer como buracos internos (corrigíveis por morfologia e *flood fill*).
+
+**Justificativa.** Diferentemente do limiar direto no cinza, a distância ao fundo não exige que o objeto seja globalmente mais escuro ou mais claro que o fundo em luminância; exige apenas **contraste de cor**. No protótipo implementado, `bg_distance` é o método **default** da interface Streamlit, mantendo-se Otsu e a adaptativa para comparação didática.
 
 ## 2.6 Operações morfológicas
 
@@ -164,48 +176,44 @@ A partir delas definem-se:
 \text{fechamento:}\quad M \bullet E = (M \oplus E) \ominus E.
 \]
 
-A **abertura** remove pequenos artefatos brancos no fundo; o **fechamento** preenche buracos escuros no interior do objeto. A sequência didática adotada no *pipeline* é
+A **abertura** remove pequenos artefatos brancos no fundo; o **fechamento** preenche buracos escuros no interior do objeto. A sequência adotada no *pipeline* é abertura, fechamento reforçado e **preenchimento de buracos internos** por *flood fill* a partir da borda:
 
 \[
-M' = (M \circ E) \bullet E,
+M' = \mathrm{fill}\big((M \circ E) \bullet E\big).
 \]
 
-isto é, abertura seguida de fechamento, com \(E\) elíptico de tamanho inicial \(5 \times 5\) e uma iteração — parâmetros calibráveis. O objetivo é obter uma máscara com **um componente conexo dominante** correspondente ao resíduo, estável o bastante para a extração de contorno.
+O *fill* é especialmente relevante após `bg_distance` ou Otsu em latas: *highlights* que “furaram” a máscara voltam a integrar o objeto, restaurando *solidity* e circularidade.
 
-**Cautela:** morfologia agressiva (kernel grande ou muitas iterações) pode arredondar excessivamente a silhueta, reduzindo a discriminação entre garrafa alongada e lata mais compacta. Por isso a morfologia é tratada como etapa de *refino*, não como substituta de boa aquisição e boa filtragem.
+**Cautela:** morfologia agressiva (kernel grande ou muitas iterações) pode arredondar excessivamente a silhueta. Por isso a morfologia é etapa de *refino*, não substituta de boa aquisição e boa filtragem.
 
 ## 2.7 Extração de características e classificação
 
-### 2.7.1 Contornos e descritores geométricos
+### 2.7.1 Contornos, descritores geométricos e de cor
 
-A partir de \(M'\), extrai-se o conjunto de contornos externos. Seleciona-se o contorno \(\Gamma\) de maior área \(A(\Gamma)\), desde que \(A(\Gamma) \ge A_{\min}\) (limiar para rejeitar ruído residual). Sobre \(\Gamma\) calculam-se descritores clássicos:
+A partir de \(M'\), extrai-se o conjunto de contornos externos. Seleciona-se o contorno \(\Gamma\) de maior área \(A(\Gamma)\), desde que \(A(\Gamma) \ge A_{\min}\) (limiar para rejeitar ruído residual). Sobre \(\Gamma\) calculam-se descritores clássicos e, na região mascarada, médias no espaço HSV:
 
 | Descritor | Definição / interpretação |
 |-----------|---------------------------|
-| Área \(A\) | Número efetivo de pixels do objeto (via contorno) |
+| Área \(A\) | Área do contorno |
 | Perímetro \(P\) | Comprimento de \(\Gamma\) |
-| Circularidade | \(4\pi A / P^{2}\) (máx. 1 para círculo ideal) |
-| *Aspect ratio* | \(w/h\) do retângulo envolvente |
-| *Extent* | \(A / (w\cdot h)\) — ocupação do *bounding box* |
-| *Solidity* | \(A / A_{\text{convex}}\) — compacidade frente ao fecho convexo |
+| Circularidade | \(4\pi A / P^{2}\) |
+| *Aspect ratio* / elongação | \(w/h\) e \(\varepsilon=\max(\alpha,1/\alpha)\) |
+| *Extent* / *Solidity* | Ocupação do *bounding box* e do fecho convexo |
+| \(\bar{H},\bar{S},\bar{V}\) | Médias HSV dos pixels do objeto |
 
-Esses atributos são **invariantes a cor** e dependem sobretudo da silhueta — coerente com um protótipo que enfatiza PDI clássico. Hipóteses geométricas iniciais (a validar):
-
-- **Lata:** circularidade relativamente alta, forma mais compacta;  
-- **PET:** *aspect ratio* mais extremo (silhueta alongada / gargalo);  
-- **Papelão:** menor circularidade, *extent* associado a formas mais retangulares.
+A cor complementa a geometria: latas metálicas tendem a **baixa saturação**; PET colorido (ex.: verde) eleva \(S\) em faixa de matiz característica; papelão concentra-se em matizes marrom/âmbar.
 
 ### 2.7.2 Classificação por regras interpretáveis
 
-O classificador do protótipo, \(\mathcal{C}\), atribui escores heurísticos às três classes com base nos descritores e seleciona o rótulo de maior escore, expondo também uma *rationale* textual (útil na GUI e na defesa oral). Trata-se de um modelo **transparente**, adequado ao semestre e à avaliação didática, ainda que sujeito a erros quando a segmentação falha ou quando duas classes produzem silhuetas semelhantes (por exemplo, garrafa vista de cima versus lata).
+O classificador \(\mathcal{C}\) combina escores geométricos e de cor e seleciona o rótulo de maior escore, com *rationale* textual na GUI. É um modelo **transparente**, adequado ao semestre; erros tipicamente decorrem de máscara degradada ou pose atípica.
 
-Formalmente, se \(\mathbf{x} = \Phi(\Gamma)\) é o vetor de características,
+Formalmente, se \(\mathbf{x} = \Phi(\Gamma, M', I)\) é o vetor de características,
 
 \[
-\hat{c} = \arg\max_{c \in \mathcal{Y}} s_c(\mathbf{x}), \quad \mathcal{Y}=\{\text{PET},\text{Lata},\text{Papelão}\},
+\hat{c} = \arg\max_{c \in \mathcal{Y}} s_c(\mathbf{x}), \quad \mathcal{Y}=\{\text{PET},\text{Lata},\text{Papelão}\}.
 \]
 
-onde \(s_c\) são funções de pontuação definidas por regras (Capítulo 3 e implementação no código). A confiança reportada acompanha \(s_{\hat{c}}(\mathbf{x})\), sem pretender probabilidade calibrada no sentido bayesiano.
+A confiança reportada acompanha \(s_{\hat{c}}(\mathbf{x})\), sem pretender probabilidade bayesiana calibrada.
 
 ## 2.8 Proposta teórica de modelo de Visão Computacional
 

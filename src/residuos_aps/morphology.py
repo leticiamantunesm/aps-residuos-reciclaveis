@@ -55,13 +55,27 @@ def open_(
     )
 
 
+def fill_holes(binary: np.ndarray) -> np.ndarray:
+    """Preenche buracos internos (ex.: reflexos brancos no interior da lata)."""
+    if binary is None or binary.size == 0:
+        raise ValidationError("Máscara vazia em fill_holes.")
+    flooded = binary.copy()
+    h, w = binary.shape[:2]
+    flood_mask = np.zeros((h + 2, w + 2), dtype=np.uint8)
+    cv2.floodFill(flooded, flood_mask, (0, 0), 255)
+    holes = cv2.bitwise_not(flooded)
+    return cv2.bitwise_or(binary, holes)
+
+
 def refine_mask(
     binary: np.ndarray,
     ksize: int = MORPH_KERNEL_SIZE,
     iterations: int = MORPH_ITERATIONS,
 ) -> np.ndarray:
-    """Sequência didática padrão: abertura (ruído) + fechamento (buracos)."""
+    """Abertura + fechamento reforçado + preenchimento de buracos internos."""
     if binary is None or binary.size == 0:
         raise ValidationError("Máscara vazia em refine_mask.")
     cleaned = open_(binary, ksize=ksize, iterations=iterations)
-    return close(cleaned, ksize=ksize, iterations=iterations)
+    # Fechamento um pouco mais agressivo ajuda latas com highlights
+    closed = close(cleaned, ksize=max(ksize, 5), iterations=max(iterations, 2))
+    return fill_holes(closed)

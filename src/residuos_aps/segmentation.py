@@ -1,7 +1,4 @@
-"""Segmentação: escala de cinza e binarização (Otsu / adaptativa).
-
-Implementação completa na Fase Intermediária II (após fundamentação teórica).
-"""
+"""Segmentação: cinza, Otsu, adaptativa e distância ao fundo (robusta a reflexos)."""
 
 from __future__ import annotations
 
@@ -70,12 +67,48 @@ def threshold_adaptive(
     return ensure_object_white(binary)
 
 
+def _border_background_mean(image_bgr: np.ndarray, border: int = 8) -> np.ndarray:
+    """Estima a cor média do fundo a partir da borda da imagem."""
+    h, w = image_bgr.shape[:2]
+    b = max(1, min(border, h // 8, w // 8))
+    strips = [
+        image_bgr[:b, :, :],
+        image_bgr[-b:, :, :],
+        image_bgr[:, :b, :],
+        image_bgr[:, -b:, :],
+    ]
+    samples = np.concatenate([s.reshape(-1, 3) for s in strips], axis=0)
+    return samples.mean(axis=0)
+
+
+def threshold_bg_distance(image_bgr: np.ndarray) -> tuple[np.ndarray, float]:
+    """
+    Segmenta por distância de cor ao fundo estimado na borda.
+
+    Mais robusto que Otsu em latas metálicas: reflexos brancos viram buracos
+    internos (fecháveis por morfologia), mas o corpo cinza permanece distinto
+    do fundo branco.
+    """
+    if image_bgr.ndim != 3:
+        raise ValidationError("threshold_bg_distance espera imagem BGR.")
+    bg = _border_background_mean(image_bgr)
+    diff = np.linalg.norm(image_bgr.astype(np.float32) - bg.astype(np.float32), axis=2)
+    diff_u8 = np.clip(diff, 0, 255).astype(np.uint8)
+    thresh_value, binary = cv2.threshold(
+        diff_u8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
+    )
+    # Distância alta = objeto → já tende a ficar branco; reforça com cantos
+    return ensure_object_white(binary), float(thresh_value)
+
+
 def segment(
     image: np.ndarray,
     method: str = DEFAULT_THRESHOLD_METHOD,
 ) -> dict:
     """
     Pipeline curto de segmentação.
+
+    Methods: 'otsu' | 'adaptive' | 'bg_distance'
 
     Returns:
         dict com chaves: gray, binary, method, otsu_threshold (se aplicável).
@@ -89,8 +122,15 @@ def segment(
         meta["otsu_threshold"] = t
     elif method_norm == "adaptive":
         binary = threshold_adaptive(gray)
+    elif method_norm in {"bg_distance", "bg", "fundo"}:
+        if image.ndim != 3:
+            raise ValidationError("bg_distance requer imagem colorida BGR.")
+        binary, t = threshold_bg_distance(image)
+        meta["otsu_threshold"] = t
+        method_norm = "bg_distance"
+        meta["method"] = method_norm
     else:
-        raise ValidationError("method deve ser 'otsu' ou 'adaptive'.")
+        raise ValidationError("method deve ser 'otsu', 'adaptive' ou 'bg_distance'.")
 
     meta["gray"] = gray
     meta["binary"] = binary

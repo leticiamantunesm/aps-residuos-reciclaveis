@@ -21,7 +21,9 @@ def _synthetic_can() -> np.ndarray:
 
 
 def test_pipeline_finds_contour_and_label():
-    result = run_pipeline(_synthetic_can(), denoise_method="gaussian", threshold_method="otsu")
+    result = run_pipeline(
+        _synthetic_can(), denoise_method="gaussian", threshold_method="bg_distance"
+    )
     assert result.contour is not None
     assert result.feature_values is not None
     assert result.prediction is not None
@@ -29,6 +31,18 @@ def test_pipeline_finds_contour_and_label():
 
 
 def test_pipeline_median_adaptive_runs():
-    result = run_pipeline(_synthetic_can(), denoise_method="median", threshold_method="adaptive")
+    result = run_pipeline(
+        _synthetic_can(), denoise_method="median", threshold_method="adaptive"
+    )
     assert result.binary is not None
     assert result.refined.shape == result.binary.shape
+
+
+def test_realish_can_not_forced_to_pet_only_by_elongation():
+    """Lata sintética cinza/metal deve preferir Lata com bg_distance."""
+    img = np.full((360, 280, 3), 235, dtype=np.uint8)
+    cv2.ellipse(img, (140, 190), (70, 110), 0, 0, 360, (170, 170, 170), -1)
+    cv2.ellipse(img, (140, 90), (55, 18), 0, 0, 360, (190, 190, 190), -1)
+    result = run_pipeline(img, threshold_method="bg_distance")
+    assert result.prediction is not None
+    assert result.prediction["label"] == "Lata"
