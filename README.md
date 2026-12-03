@@ -51,8 +51,9 @@ python app/cli.py --image data/raw_real/lata/lata_prata.jpg --threshold bg_dista
 
 ## Relatório (entrega ao professor)
 
-- Capítulos Markdown: `docs/relatorio/`  
-- DOCX compilado: `docs/APS_Residuos_Reciclaveis_Leticia_Melo.docx`  
+- **Pasta enxuta para avaliação:** `entrega_professor/` (código + DOCX + capítulos, sem imagens)  
+- Capítulos Markdown (projeto completo): `docs/relatorio/`  
+- DOCX: `docs/APS_Residuos_Reciclaveis_Leticia_Melo.docx`  
 - Regenerar DOCX: `python scripts/build_aps_docx.py`
 
 ## Formatação (manual APS)
